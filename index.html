@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>ENG 330 Midterm</title>
+    
+
+  </head>
+    
+  <body>
+  ```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ENG 330 Quiz Generator (Lecture 1–6)</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; line-height: 1.35; padding: 18px; max-width: 1100px; margin: 0 auto; }
+  h1 { margin: 0 0 8px; }
+  .meta { color:#444; font-size:.95rem; margin: 6px 0 14px; }
+
+  /* Tabs */
+  .tabs { display:flex; gap:10px; flex-wrap: wrap; margin: 10px 0 14px; }
+  .tab {
+    padding: 10px 12px; border-radius: 999px; border: 1px solid #ddd; background: #fff; cursor:pointer;
+    font-weight: 700;
+  }
+  .tab.active { border-color:#0b3d91; box-shadow: 0 0 0 2px rgba(11,61,145,.15) inset; }
+  .controls { display:flex; gap:10px; flex-wrap: wrap; margin: 8px 0 14px; }
+  button { padding: 10px 12px; border-radius: 12px; border: 1px solid #ddd; background: #fff; cursor:pointer; font-weight: 700; }
+  button:hover, .tab:hover { border-color:#bbb; }
+  .divider { height:1px; background:#eee; margin: 18px 0; }
+
+  /* Question blocks */
+  .q { margin: 12px 0; padding: 10px 12px; border: 1px solid #eee; border-radius: 12px; }
+  .qhead { display:flex; gap:10px; align-items: baseline; }
+  .num { font-weight: 800; min-width: 3.2em; color:#0b3d91; }
+  .prompt { font-weight: 600; }
+
+  /* MC */
+  .choices { margin-top: 8px; display: grid; gap: 8px; }
+  .choice {
+    padding: 10px 12px; border: 1px solid #ddd; border-radius: 12px; cursor: pointer; user-select: none; background:#fff;
+  }
+  .choice:hover { border-color:#bbb; }
+  .choice.correct { background: #e9f8ee; border-color: #20a14a; }
+  .choice.wrong { background: #fdeaea; border-color: #d7263d; }
+  .choice.locked { cursor: default; opacity: .95; }
+
+  /* TF */
+  .tfRow { margin-top: 8px; display:flex; gap:10px; }
+  .tfBtn {
+    padding: 10px 12px; border: 1px solid #ddd; border-radius: 12px; cursor: pointer; user-select: none;
+    min-width: 54px; text-align:center; font-weight: 800; background:#fff;
+  }
+  .tfBtn:hover { border-color:#bbb; }
+  .tfBtn.correct { background:#e9f8ee; border-color:#20a14a; }
+  .tfBtn.wrong { background:#fdeaea; border-color:#d7263d; }
+  .tfBtn.locked { cursor: default; opacity:.95; }
+
+  /* Fill */
+  .fillRow { margin-top: 8px; display:flex; gap:10px; align-items:center; flex-wrap: wrap; }
+  input[type="text"]{
+    padding: 10px 12px; border: 1px solid #ddd; border-radius: 12px; min-width: 280px; font-size: 1rem;
+  }
+  input.correct { background:#e9f8ee; border-color:#20a14a; }
+  input.wrong { background:#fdeaea; border-color:#d7263d; }
+  .mini { padding: 10px 12px; border-radius: 12px; border: 1px solid #ddd; background:#fff; cursor:pointer; font-weight:700; }
+  .mini:hover { border-color:#bbb; }
+
+  /* Matching (draw line) */
+  .matchWrap { position: relative; border:1px solid #eee; border-radius: 12px; padding: 12px; margin: 12px 0; overflow:hidden; }
+  .matchGrid { display:grid; grid-template-columns: 1fr 60px 1fr; gap:10px; align-items:start; }
+  .col { display:grid; gap:10px; }
+  .matchItem {
+    border: 1px solid #ddd; border-radius: 12px; padding: 10px 12px; cursor: pointer; user-select: none; background:#fff;
+  }
+  .matchItem:hover { border-color:#bbb; }
+  .matchItem.selected { outline: 2px solid #0b3d91; }
+  .matchItem.locked { cursor: default; opacity:.95; }
+  .matchItem.correct { background:#e9f8ee; border-color:#20a14a; }
+  .matchItem.wrong { background:#fdeaea; border-color:#d7263d; }
+  .matchCenter { display:flex; justify-content:center; align-items:center; color:#888; font-weight:800; }
+  svg.lines { position:absolute; inset:0; pointer-events:none; }
+  .sectionNote { color:#444; font-size:.95rem; margin: 6px 0; }
+</style>
+</head>
+<body>
+
+<h1>ENG 330 — Quiz Generator</h1>
+<div class="meta">
+Tabs = Lecture Guides 1–6. Choose <b>Random Quiz</b> (midterm-style sampler) or <b>Full Quiz</b> (all questions for that lecture).
+</div>
+
+<div class="tabs" id="tabs"></div>
+
+<div class="controls">
+  <button id="randomBtn">Random Quiz (Midterm Style)</button>
+  <button id="fullBtn">Full Quiz (All Questions)</button>
+  <button id="newBtn">Start New (reshuffle)</button>
+  <button id="resetBtn">Reset Answers</button>
+  <button id="lockBtn">Lock After 1 Click: OFF</button>
+</div>
+
+<div class="divider"></div>
+
+<div id="quizRoot"></div>
+
+<script>
+/* -----------------------------
+   SETTINGS
+----------------------------- */
+let LOCK_AFTER_ONE = false;
+
+// default quiz size for RANDOM mode (per lecture)
+const RANDOM_COUNTS = { mc: 10, tf: 8, fill: 8, matchGroups: 1 };
+
+/* -----------------------------
+   HELPERS
+----------------------------- */
+const norm = (s) => (s ?? "")
+  .toString()
+  .trim()
+  .toLowerCase()
+  .replace(/[“”"'.:,;!?()]/g, "")
+  .replace(/\s+/g, " ");
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function sample(arr, n) {
+  return shuffle(arr).slice(0, Math.min(n, arr.length));
+}
+
+function scrollTopFast() {
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* -----------------------------
+   QUESTION BANKS (Lecture 1–6)
+   Note: These banks are built to cover the lecture guide material at high-yield density.
+----------------------------- */
+const LECTURES = {
+  1: {
+    title: "Lecture 1",
+    mc: [
+      { q:"Jamestown (1607) is framed primarily as a ________ settlement.", choices:[
+        ["A","religious"],["B","business"],["C","utopian"],["D","abolitionist"]
+      ], a:"B" },
+      { q:"The Pilgrims (1620) are best described as:", choices:[
+        ["A","non-separatists"],["B","separatists"],["C","deists"],["D","transcendentalists"]
+      ], a:"B" },
+      { q:"Puritans (1630 Massachusetts Bay) aimed to:", choices:[
+        ["A","abolish monarchy"],["B","purify the Church of England"],["C","found Brook Farm"],["D","write Gothic fiction"]
+      ], a:"B" },
+      { q:"A main challenge of Indigenous oral tradition in print is:", choices:[
+        ["A","too much scientific jargon"],["B","loss of performance + translator mediation"],["C","lack of symbolism"],["D","strict rhyme schemes"]
+      ], a:"B" },
+      { q:"“Plain style” in Bradford most closely means:", choices:[
+        ["A","ornate diction"],["B","simple truth, minimal ornament"],["C","satire only"],["D","Gothic excess"]
+      ], a:"B" },
+      { q:"Calvinist predestination implies:", choices:[
+        ["A","salvation chosen by God, not earned"],["B","everyone is saved"],["C","the king appoints the elect"],["D","nature alone saves"]
+      ], a:"A" },
+      { q:"Freiheit best matches:", choices:[
+        ["A","liberty as privilege/hierarchy"],["B","freedom as birthright"],["C","moral perfection"],["D","legal immunity"]
+      ], a:"B" },
+      { q:"Libertas best matches:", choices:[
+        ["A","freedom as birthright"],["B","liberty as privilege/hierarchy"],["C","abolition"],["D","intuition"]
+      ], a:"B" },
+      { q:"Great Awakening timeline is best stated as:", choices:[
+        ["A","1607–1620"],["B","1730s–1740s"],["C","1830s–1860s"],["D","1859–1861"]
+      ], a:"B" },
+      { q:"Common Sense fits Enlightenment patterns because it:", choices:[
+        ["A","relies on visions"],["B","uses mass-audience reasoning about rights/government"],["C","rejects persuasion"],["D","is an epic poem"]
+      ], a:"B" },
+    ],
+    tf: [
+      { q:"Indigenous cultures are treated as homogeneous across tribes.", a:"F" },
+      { q:"Indigenous “texts” here are often encountered through translation.", a:"T" },
+      { q:"Jamestown is framed primarily as religious in motive.", a:"F" },
+      { q:"Puritans are described as non-separatists.", a:"T" },
+      { q:"Plain style aims at “simple truth” over ornament.", a:"T" },
+      { q:"Great Awakening peaks in the 1740s.", a:"T" },
+      { q:"Freiheit = freedom as birthright (in this unit framing).", a:"T" },
+      { q:"Libertas = freedom as birthright (in this unit framing).", a:"F" },
+    ],
+    fill: [
+      { q:"Jamestown founded in ________.", answers:["1607"] },
+      { q:"Pilgrims arrived in ________ (year).", answers:["1620"] },
+      { q:"Puritans’ Massachusetts Bay settlement begins in ________.", answers:["1630"] },
+      { q:"Puritans wanted to ________ the Church of England.", answers:["purify"] },
+      { q:"Native American religion often described as ________ (mono/polytheistic).", answers:["polytheistic","polytheism"] },
+      { q:"The Great Awakening begins in the ________s.", answers:["1730s","1730"] },
+      { q:"The Great Awakening peaks in the ________s.", answers:["1740s","1740"] },
+      { q:"Bradford’s style ideal: “simple ________.”", answers:["truth"] },
+    ],
+    matchGroups: [
+      {
+        title:"Lecture 1 Matching (6)",
+        left:["Pilgrims","Puritans","Great Awakening","Plain style","Freiheit","Libertas"],
+        right:["1620 separatists; Plymouth","1630 Mass. Bay; “purify” church","1730s begins; 1740s peaks","simple truth; minimal ornament","freedom as birthright","liberty as privilege/hierarchy"],
+        ans:{0:0,1:1,2:2,3:3,4:4,5:5}
+      }
+    ]
+  },
+
+  2: {
+    title: "Lecture 2",
+    mc: [
+      { q:"Locke’s political theory most directly supports:", choices:[
+        ["A","divine right monarchy"],["B","rights by tradition only"],["C","consent + rights; alter government if it fails"],["D","property is the only right"]
+      ], a:"C" },
+      { q:"Deism (in this unit) most closely implies:", choices:[
+        ["A","constant divine intervention"],["B","creator/order; less intervention; reason emphasized"],["C","predestination"],["D","nature replaces morality"]
+      ], a:"B" },
+      { q:"Jefferson’s Declaration phrase about Native Americans is:", choices:[
+        ["A","“noble allies”"],["B","“merciless Indian savages”"],["C","“citizens of the republic”"],["D","“brothers in liberty”"]
+      ], a:"B" },
+      { q:"Jefferson includes Logan’s speech mainly to showcase:", choices:[
+        ["A","Native oratory/rhetoric excellence"],["B","Puritan plain style"],["C","Romantic imagination"],["D","Transcendentalist intuition"]
+      ], a:"A" },
+      { q:"The final line “Who is there to mourn for Logan? Not one.” most strongly functions as:", choices:[
+        ["A","comic relief"],["B","closure through isolation + indictment"],["C","celebration of colonists"],["D","invitation to monarchy"]
+      ], a:"B" },
+      { q:"Metacom is best identified as:", choices:[
+        ["A","a Puritan governor"],["B","Wampanoag leader called King Philip"],["C","an abolitionist editor"],["D","a Transcendentalist"]
+      ], a:"B" },
+      { q:"Apess’s “King Philip” piece is best described as:", choices:[
+        ["A","Metacom speaking contemporaneously"],["B","later eulogy/speech written long after events"],["C","Puritan sermon"],["D","Gothic poem"]
+      ], a:"B" },
+      { q:"Occom’s strongest rhetorical move about pay is:", choices:[
+        ["A","numerical comparison/figures"],["B","avoidance of specifics"],["C","Gothic metaphor"],["D","epic invocation"]
+      ], a:"A" },
+      { q:"“Mingo” in this lecture is tied to:", choices:[
+        ["A","a Puritan sect"],["B","Iroquois-associated people outside designated homeland"],["C","British navy"],["D","Brook Farm"]
+      ], a:"B" },
+      { q:"Jefferson’s deleted slavery clause generally blamed:", choices:[
+        ["A","enslaved Africans"],["B","Britain/King George III"],["C","the French"],["D","Native Americans"]
+      ], a:"B" },
+    ],
+    tf: [
+      { q:"Occom’s writing is in his own voice rather than translated.", a:"T" },
+      { q:"Logan’s speech is used by Jefferson as proof of Native eloquence.", a:"T" },
+      { q:"Apess writes his King Philip piece during King Philip’s War.", a:"F" },
+      { q:"Metacom is affiliated with the Wampanoag.", a:"T" },
+      { q:"Jefferson’s Declaration includes the phrase “merciless Indian savages.”", a:"T" },
+      { q:"Deism emphasizes reason and less divine intervention.", a:"T" },
+      { q:"Occom strengthens criticism by using figures (money comparisons).", a:"T" },
+      { q:"Logan’s speech ends by praising colonists’ fairness.", a:"F" },
+    ],
+    fill: [
+      { q:"Jefferson’s phrase: “merciless Indian ________.”", answers:["savages","savage"] },
+      { q:"Metacom is also known as King ________.", answers:["philip","phillip"] },
+      { q:"Occom’s tribal affiliation: ________.", answers:["mohegan"] },
+      { q:"Logan’s speech ends: “Not ________.”", answers:["one"] },
+      { q:"Deism: God as ________/order; less intervention.", answers:["creator","creation"] },
+      { q:"Locke: government by ________ and consent.", answers:["rights","consent"] },
+      { q:"“Mingo” is tied to the ________ (confederacy association).", answers:["iroquois"] },
+      { q:"Apess writes King Philip roughly ________ years later (class framing).", answers:["160"] },
+    ],
+    matchGroups: [
+      {
+        title:"Lecture 2 Matching (6)",
+        left:["Locke","Deism","Logan","William Apess","Metacom","Samson Occom"],
+        right:["consent + rights; alter gov’t if it fails","creator/order; less intervention; reason","“Not one” concluding line","retroactive eulogy/speech writer","also known as King Philip","quantifies pay disparity with figures"],
+        ans:{0:0,1:1,2:2,3:3,4:4,5:5}
+      }
+    ]
+  },
+
+  3: {
+    title:"Lecture 3",
+    mc: [
+      { q:"Equiano’s most likely primary audience is:", choices:[
+        ["A","Puritan ministers"],["B","literate British/transatlantic Christian reform-minded readers"],["C","only enslaved Africans"],["D","Romantic poets only"]
+      ], a:"B" },
+      { q:"Equiano’s central objective is best described as:", choices:[
+        ["A","Gothic entertainment"],["B","credibility-driven abolitionist argument + self-making narrative"],["C","defense of monarchy"],["D","rejection of Christianity"]
+      ], a:"B" },
+      { q:"Equiano builds authority primarily via:", choices:[
+        ["A","avoiding specifics"],["B","detail-heavy documentation + moral framing"],["C","fictional characters"],["D","only verse"]
+      ], a:"B" },
+      { q:"Equiano’s narrative also fits the genre of:", choices:[
+        ["A","epic poem"],["B","spiritual autobiography"],["C","Gothic short story"],["D","classical drama"]
+      ], a:"B" },
+      { q:"Wheatley’s audience includes:", choices:[
+        ["A","only enslaved women"],["B","educated white Christian readers/patrons and public figures"],["C","French court only"],["D","Indigenous oral performers only"]
+      ], a:"B" },
+      { q:"Occasional poetry is:", choices:[
+        ["A","random unstructured verse"],["B","poetry written for a specific event/person"],["C","private diary-only"],["D","anti-public propaganda"]
+      ], a:"B" },
+      { q:"Scipio Moorhead is best described as:", choices:[
+        ["A","abolitionist editor"],["B","enslaved African-descended visual artist addressed by Wheatley"],["C","slave ship captain"],["D","Puritan governor"]
+      ], a:"B" },
+      { q:"A defensible claim about Wheatley is:", choices:[
+        ["A","only within dominant forms"],["B","only against dominant forms"],["C","both within forms and morally pressuring hypocrisy"],["D","avoids religion/classicism entirely"]
+      ], a:"C" },
+      { q:"The authorship controversy around Wheatley shows:", choices:[
+        ["A","no one doubted her"],["B","pressure to establish credibility/authority"],["C","she wrote anonymously"],["D","she refused publication"]
+      ], a:"B" },
+      { q:"Equiano’s Christian moral language is primarily used because:", choices:[
+        ["A","it matched target readers’ moral framework"],["B","it rejected persuasion"],["C","it proved predestination"],["D","it avoided reform politics"]
+      ], a:"A" },
+    ],
+    tf: [
+      { q:"Equiano blends abolitionist argument with conversion/spiritual autobiography elements.", a:"T" },
+      { q:"Equiano writes mainly for a narrow academic audience rather than public persuasion.", a:"F" },
+      { q:"Wheatley faced skepticism about authorship and had to prove she wrote her work.", a:"T" },
+      { q:"“On Being Brought…” can be read as both assimilationist and subversive.", a:"T" },
+      { q:"Occasional poetry is written for a public moment/event/person.", a:"T" },
+      { q:"Scipio Moorhead is linked to visual art.", a:"T" },
+      { q:"Both Equiano and Wheatley face credibility pressure from skeptical readers.", a:"T" },
+      { q:"Equiano avoids documentary detail to keep the narrative universal.", a:"F" },
+    ],
+    fill: [
+      { q:"Equiano often appeals to ________ moral language.", answers:["christian"] },
+      { q:"Equiano’s narrative can be read as spiritual ________.", answers:["autobiography"] },
+      { q:"Wheatley commonly writes ________ poetry.", answers:["occasional"] },
+      { q:"Scipio Moorhead initials: “________.”", answers:["sm","s m","s.m","s.m."] },
+      { q:"Wheatley’s authorship controversy led to an ________ by prominent men.", answers:["attestation","examination","testimony","certificate"] },
+      { q:"A subversive reading of “On Being Brought…” treats it as a ________/rebuke.", answers:["rebuke","subversive","ironic","critique"] },
+      { q:"Wheatley writes within dominant forms while applying moral ________.", answers:["pressure"] },
+      { q:"Equiano’s strategy includes detail-heavy ________ to build credibility.", answers:["documentation","detail","evidence"] },
+    ],
+    matchGroups: [
+      {
+        title:"Lecture 3 Matching (6)",
+        left:["Equiano (goal)","Equiano (strategy)","Equiano (genre)","Wheatley (genre)","Scipio Moorhead","Authorship controversy"],
+        right:["advance abolition + prove humanity/credibility","documentation + direct address","spiritual autobiography crossover","occasional poetry","enslaved visual artist praised/addresses","must establish legitimacy under scrutiny"],
+        ans:{0:0,1:1,2:2,3:3,4:4,5:5}
+      }
+    ]
+  },
+
+  4: {
+    title:"Lecture 4",
+    mc: [
+      { q:"The American Renaissance is most commonly dated roughly:", choices:[
+        ["A","1607–1730"],["B","1830s–1860s"],["C","1865–1900"],["D","1910–1945"]
+      ], a:"B" },
+      { q:"A core Romantic trait in this unit is:", choices:[
+        ["A","strict empiricism only"],["B","emotion/intuition + imagination + nature as meaningful"],["C","pure pamphleteering"],["D","rejection of symbolism"]
+      ], a:"B" },
+      { q:"“Rip Van Winkle” exemplifies Romanticism primarily through:", choices:[
+        ["A","court records"],["B","folklore framing + nature transformation + fantastical time-slip"],["C","scientific method"],["D","neoclassical unities"]
+      ], a:"B" },
+      { q:"Rip’s stereotype of masculinity is best described as:", choices:[
+        ["A","hyper-disciplined civic leader"],["B","escapist avoidance of responsibility"],["C","capitalist striver"],["D","tyrannical patriarch"]
+      ], a:"B" },
+      { q:"In “The Raven,” the dominant meter is:", choices:[
+        ["A","iambic pentameter"],["B","trochaic octameter"],["C","free verse"],["D","dactylic hexameter"]
+      ], a:"B" },
+      { q:"The typical stanza rhyme scheme emphasized for “The Raven” is:", choices:[
+        ["A","ABABCC"],["B","ABCBBB"],["C","AABBCC"],["D","ABCCBA"]
+      ], a:"B" },
+      { q:"A major American Gothic move in this unit is:", choices:[
+        ["A","pure rational clarity"],["B","return of repressed cultural guilt/anxiety as haunting"],["C","erasing national conflict"],["D","celebrating perfect harmony"]
+      ], a:"B" },
+      { q:"“The Birthmark” best fits:", choices:[
+        ["A","Transcendentalism"],["B","Dark Romanticism"],["C","Neoclassicism"],["D","Realism"]
+      ], a:"B" },
+      { q:"Hypnagogic state refers to:", choices:[
+        ["A","legal limbo"],["B","threshold between waking and sleep"],["C","political compromise"],["D","religious ritual"]
+      ], a:"B" },
+      { q:"“Ligeia” ending can be read as:", choices:[
+        ["A","only supernatural"],["B","multiple: supernatural and/or psychological"],["C","only documentary realism"],["D","pure comedy"]
+      ], a:"B" },
+    ],
+    tf: [
+      { q:"Romanticism favors imagination/intuition over strict rationalism (in this unit framing).", a:"T" },
+      { q:"“Rip Van Winkle” has no national identity implications.", a:"F" },
+      { q:"Poe’s work often uses unstable perception/obsession (Dark Romanticism/Gothic).", a:"T" },
+      { q:"Trochaic octameter contributes to the chant-like feel of “The Raven.”", a:"T" },
+      { q:"“Ligeia” has only one correct ending interpretation.", a:"F" },
+      { q:"American Gothic can connect terror to national contradictions.", a:"T" },
+      { q:"Hawthorne tends to symbolic/allegorical writing with moral ambiguity.", a:"T" },
+      { q:"“The Birthmark” is optimistic about perfectionism’s benefits.", a:"F" },
+    ],
+    fill: [
+      { q:"American Renaissance roughly ________s to ________s.", answers:["1830s 1860s"] },
+      { q:"Rip Van Winkle uses ________/legend framing.", answers:["folklore","legend"] },
+      { q:"The Raven’s refrain: “________.”", answers:["nevermore"] },
+      { q:"The Raven’s meter: ________ ________.", answers:["trochaic octameter"] },
+      { q:"The Birthmark = ________ Romanticism.", answers:["dark"] },
+      { q:"Hypnagogic = between ________ and ________.", answers:["waking sleep","wake sleep","waking sleeping"] },
+      { q:"A major lens: return of the ________.", answers:["repressed"] },
+      { q:"Raven rhyme scheme: ________.", answers:["abcbbb"] },
+    ],
+    matchGroups: [
+      {
+        title:"Lecture 4 Matching (6)",
+        left:["Romanticism","Dark Romanticism","American Gothic","Trochaic octameter","Hypnagogic state","Return of the repressed"],
+        right:["emotion/imagination/nature/individualism","sin/guilt/obsession/psychological darkness","haunting tied to cultural anxiety","/ x rhythm repeated eight times per line","between waking and sleep; distortions","repressed guilt resurfaces as haunting"],
+        ans:{0:0,1:1,2:2,3:3,4:4,5:5}
+      }
+    ]
+  },
+
+  5: {
+    title:"Lecture 5",
+    mc: [
+      { q:"Transcendentalism is best described as:", choices:[
+        ["A","return to strict Calvinism"],["B","Romantic offshoot emphasizing intuition/conscience + nature"],["C","pure Gothic movement"],["D","defense of Lockean empiricism as sufficient"]
+      ], a:"B" },
+      { q:"Compared to Deism, Transcendentalism more strongly argues:", choices:[
+        ["A","God absent"],["B","divine immanent in nature and the self"],["C","only church authority grants truth"],["D","intuition unreliable"]
+      ], a:"B" },
+      { q:"As epistemology, Transcendentalism ______ Lockean materialism/empiricism as enough.", choices:[
+        ["A","endorses"],["B","pushes back against"],["C","copies"],["D","replaces with predestination"]
+      ], a:"B" },
+      { q:"Brook Farm is:", choices:[
+        ["A","a plantation"],["B","a utopian communal experiment"],["C","a Puritan settlement"],["D","a Poe setting"]
+      ], a:"B" },
+      { q:"Emerson’s “Self-Reliance” promotes:", choices:[
+        ["A","obedience to tradition"],["B","self-trust + nonconformity"],["C","government expansion"],["D","wealth as moral proof"]
+      ], a:"B" },
+      { q:"Emerson’s two stumbling blocks are:", choices:[
+        ["A","doubt and faith"],["B","conformity and foolish consistency"],["C","nature and reason"],["D","travel and art"]
+      ], a:"B" },
+      { q:"Emerson critiques education because it trains:", choices:[
+        ["A","too much science"],["B","imitation/dependence over original perception"],["C","too much religion"],["D","too much independence"]
+      ], a:"B" },
+      { q:"Thoreau’s purpose in Walden is to:", choices:[
+        ["A","praise cities"],["B","live deliberately; test needs vs wants"],["C","defend monarchy"],["D","write Gothic romance"]
+      ], a:"B" },
+      { q:"Civil Disobedience context includes:", choices:[
+        ["A","War of 1812"],["B","slavery + Mexican-American War; tax refusal"],["C","King Philip’s War"],["D","Brook Farm collapse"]
+      ], a:"B" },
+      { q:"Civil Disobedience core premise:", choices:[
+        ["A","laws always moral"],["B","conscience outranks the state; don’t cooperate with injustice"],["C","wait patiently"],["D","violence only"]
+      ], a:"B" },
+    ],
+    tf: [
+      { q:"Transcendentalism shares Romanticism’s emphasis on the individual and nature.", a:"T" },
+      { q:"Transcendentalism treats intuition/conscience as a key way of knowing.", a:"T" },
+      { q:"Emerson supports conformity because it stabilizes society.", a:"F" },
+      { q:"Emerson warns against “foolish consistency.”", a:"T" },
+      { q:"Thoreau lived at Walden about two years (1845–1847).", a:"T" },
+      { q:"“Quiet desperation” is used to describe lives trapped by routine/expectation.", a:"T" },
+      { q:"Civil Disobedience argues you should wait patiently for unjust laws to change.", a:"F" },
+      { q:"Gandhi and MLK Jr. are commonly cited as influenced by Thoreau.", a:"T" },
+    ],
+    fill: [
+      { q:"Transcendentalists prioritize ________/________ as ways of knowing.", answers:["intuition conscience","conscience intuition"] },
+      { q:"Brook Farm operated in the ________s.", answers:["1840s"] },
+      { q:"Emerson’s two stumbling blocks: ________ and foolish ________.", answers:["conformity consistency"] },
+      { q:"Emerson says education trains ________ rather than original perception.", answers:["imitation"] },
+      { q:"Thoreau lived at Walden from ________ to ________.", answers:["1845 1847","1845 to 1847"] },
+      { q:"Quiet ________.", answers:["desperation"] },
+      { q:"Civil Disobedience responds to the ________-American War.", answers:["mexican"] },
+      { q:"Two influenced figures: ________ and ________.", answers:["gandhi martin luther king jr","gandhi mlk","gandhi king"] },
+    ],
+    matchGroups: [
+      {
+        title:"Lecture 5 Matching (6)",
+        left:["Deism","Unitarianism","Transcendentalism","Brook Farm","Walden","Civil Disobedience"],
+        right:["creator/order; less intervention; reason","rational faith; moral improvement","divine immanent; intuition/conscience","utopian communal reform experiment","living deliberately; testing needs vs wants","refusal to cooperate with injustice"],
+        ans:{0:0,1:1,2:2,3:3,4:4,5:5}
+      }
+    ]
+  },
+
+  6: {
+    title:"Lecture 6",
+    mc: [
+      { q:"The Liberator is:", choices:[
+        ["A","Romantic short story collection"],["B","abolitionist newspaper founded 1831"],["C","Transcendentalist commune"],["D","Puritan sermon series"]
+      ], a:"B" },
+      { q:"William Lloyd Garrison is:", choices:[
+        ["A","pro-slavery politician"],["B","editor advocating immediate emancipation"],["C","Gothic poet"],["D","slave ship captain"]
+      ], a:"B" },
+      { q:"In Stowe’s Eliza episode, the Ohio River functions as:", choices:[
+        ["A","comic setting"],["B","boundary between slavery and “freedom,” loaded with danger"],["C","Puritan covenant symbol"],["D","neutral detail"]
+      ], a:"B" },
+      { q:"The Fugitive Slave Act matters because it:", choices:[
+        ["A","guarantees safety in free states"],["B","makes Northern spaces complicit/unsafe by enabling capture"],["C","ends slavery"],["D","only applies in the South"]
+      ], a:"B" },
+      { q:"A protest novel persuades mainly through:", choices:[
+        ["A","abstract logic only"],["B","story + emotion converting politics into personal suffering"],["C","scientific experiment"],["D","unreliable narration puzzles"]
+      ], a:"B" },
+      { q:"Sojourner Truth’s 1851 speech most directly exposes:", choices:[
+        ["A","only class inequality"],["B","interlocking racism and sexism; lived labor contradicts “ideal woman” theology"],["C","pure form issues"],["D","Romantic nationalism only"]
+      ], a:"B" },
+      { q:"Melville’s “The Portent” centers on:", choices:[
+        ["A","Revolution 1776"],["B","John Brown’s raid/execution context"],["C","Great Awakening"],["D","Brook Farm"]
+      ], a:"B" },
+      { q:"Calling Brown’s beard a “meteor” implies:", choices:[
+        ["A","slow steady guidance"],["B","sudden alarming sign of upheaval"],["C","domestic comfort"],["D","Christian creed"]
+      ], a:"B" },
+      { q:"Douglass’s “means of knowing” points to:", choices:[
+        ["A","literacy/education as power slavery blocks"],["B","weather knowledge"],["C","agriculture technique"],["D","church hierarchy"]
+      ], a:"A" },
+      { q:"Partus sequitur ventrem means:", choices:[
+        ["A","father determines status"],["B","child follows condition of the mother"],["C","slavery ends in one generation"],["D","freedom inherited from master"]
+      ], a:"B" },
+    ],
+    tf: [
+      { q:"Douglass describes identity erosion via family separation and denying knowledge.", a:"T" },
+      { q:"Douglass suggests slavery corrupts some white women.", a:"T" },
+      { q:"The Covey fight is a turning point in reclaiming selfhood.", a:"T" },
+      { q:"Jacobs writes under the pseudonym “Linda Brent.”", a:"T" },
+      { q:"Lydia Maria Child is the slaveholder Jacobs escapes from.", a:"F" },
+      { q:"Jacobs foregrounds sexual predation and motherhood threats.", a:"T" },
+      { q:"Stowe’s Eliza escape minimizes emotion/suspense.", a:"F" },
+      { q:"Melville’s poem uses maximal graphic detail to force one reading.", a:"F" },
+    ],
+    fill: [
+      { q:"The Liberator founded in ________.", answers:["1831"] },
+      { q:"Truth’s speech set in ________, Ohio.", answers:["akron"] },
+      { q:"John Brown raid at ________ ________.", answers:["harpers ferry"] },
+      { q:"Partus sequitur ventrem: child follows condition of the ________.", answers:["mother"] },
+      { q:"Jacobs’s editor/introducer: Lydia Maria ________.", answers:["child"] },
+      { q:"Melville frames Brown’s beard as a ________.", answers:["meteor"] },
+      { q:"Douglass’s “means of knowing” = literacy/________.", answers:["education"] },
+      { q:"Eliza’s crossing is tied to the ________ River.", answers:["ohio"] },
+    ],
+    matchGroups: [
+      {
+        title:"Lecture 6 Matching (6)",
+        left:["The Liberator","Garrison","Eliza (Stowe)","Sojourner Truth","Melville: “The Portent”","Partus sequitur ventrem"],
+        right:["abolitionist newspaper platform","immediate emancipation editor/voice","ice escape + moral sentiment protest strategy","1851 Akron speech; race+sex critique","prophetic minimalism about John Brown","child follows condition of mother"],
+        ans:{0:0,1:1,2:2,3:3,4:4,5:5}
+      }
+    ]
+  }
+};
+
+/* -----------------------------
+   TAB UI
+----------------------------- */
+let currentLecture = 1;
+let currentMode = "random"; // "random" | "full"
+let lastRendered = null; // store the chosen (shuffled/sampled) payload for Reset
+
+function renderTabs() {
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = "";
+  for (let i=1;i<=6;i++) {
+    const b = document.createElement("button");
+    b.className = "tab" + (i===currentLecture ? " active" : "");
+    b.textContent = `Lecture ${i}`;
+    b.addEventListener("click", () => {
+      currentLecture = i;
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      b.classList.add("active");
+      buildQuiz(currentLecture, currentMode);
+      scrollTopFast();
+    });
+    tabs.appendChild(b);
+  }
+}
+
+/* -----------------------------
+   QUIZ BUILD (random/full)
+----------------------------- */
+function buildQuiz(lectureNum, mode) {
+  const L = LECTURES[lectureNum];
+  currentMode = mode;
+
+  const payload = {
+    mc: [],
+    tf: [],
+    fill: [],
+    matchGroups: []
+  };
+
+  if (mode === "full") {
+    payload.mc = L.mc.slice();
+    payload.tf = L.tf.slice();
+    payload.fill = L.fill.slice();
+    payload.matchGroups = L.matchGroups.slice();
+  } else {
+    payload.mc = sample(L.mc, RANDOM_COUNTS.mc);
+    payload.tf = sample(L.tf, RANDOM_COUNTS.tf);
+    payload.fill = sample(L.fill, RANDOM_COUNTS.fill);
+    payload.matchGroups = sample(L.matchGroups, RANDOM_COUNTS.matchGroups);
+  }
+
+  // Shuffle question order within each section
+  payload.mc = shuffle(payload.mc);
+  payload.tf = shuffle(payload.tf);
+  payload.fill = shuffle(payload.fill);
+  // matching group order doesn’t matter much; keep shuffled
+  payload.matchGroups = shuffle(payload.matchGroups);
+
+  // For MC: shuffle choices per question + remap answer letter to shuffled position (we keep letter keys but shuffle the options)
+  payload.mc = payload.mc.map((q) => {
+    // convert to objects {key,text}
+    const opts = q.choices.map(([k,t]) => ({k,t}));
+    const shuffledOpts = shuffle(opts);
+    return { ...q, choices: shuffledOpts, a: q.a };
+  });
+
+  lastRendered = { lectureNum, mode, payload };
+  renderQuiz(L.title, payload);
+}
+
+/* -----------------------------
+   RENDER SECTIONS
+----------------------------- */
+function renderQuiz(title, payload) {
+  const root = document.getElementById("quizRoot");
+  root.innerHTML = "";
+
+  const h = document.createElement("h2");
+  h.textContent = `${title} — ${currentMode === "full" ? "FULL QUIZ" : "RANDOM QUIZ"}`;
+  root.appendChild(h);
+
+  // MC
+  if (payload.mc.length) {
+    const note = document.createElement("div");
+    note.className = "sectionNote";
+    note.textContent = "Multiple Choice: click a choice (green=correct, red=wrong).";
+    root.appendChild(note);
+
+    payload.mc.forEach((item, idx) => {
+      const qDiv = document.createElement("div");
+      qDiv.className = "q";
+      qDiv.dataset.locked = "false";
+
+      const head = document.createElement("div");
+      head.className = "qhead";
+
+      const num = document.createElement("div");
+      num.className = "num";
+      num.textContent = `MC${idx+1})`;
+
+      const prompt = document.createElement("div");
+      prompt.className = "prompt";
+      prompt.textContent = item.q;
+
+      head.appendChild(num);
+      head.appendChild(prompt);
+
+      const choices = document.createElement("div");
+      choices.className = "choices";
+
+      item.choices.forEach(({k,t}) => {
+        const c = document.createElement("div");
+        c.className = "choice";
+        c.textContent = `${k}) ${t}`;
+
+        c.addEventListener("click", () => {
+          if (LOCK_AFTER_ONE && qDiv.dataset.locked === "true") return;
+
+          Array.from(choices.children).forEach(x => x.classList.remove("correct","wrong","locked"));
+
+          if (k === item.a) c.classList.add("correct");
+          else c.classList.add("wrong");
+
+          if (LOCK_AFTER_ONE) {
+            qDiv.dataset.locked = "true";
+            Array.from(choices.children).forEach(x => x.classList.add("locked"));
+          }
+        });
+
+        choices.appendChild(c);
+      });
+
+      qDiv.appendChild(head);
+      qDiv.appendChild(choices);
+      root.appendChild(qDiv);
+    });
+  }
+
+  // TF
+  if (payload.tf.length) {
+    const div = document.createElement("div");
+    div.className = "divider";
+    root.appendChild(div);
+
+    const hdr = document.createElement("h2");
+    hdr.textContent = "True / False";
+    root.appendChild(hdr);
+
+    const note = document.createElement("div");
+    note.className = "sectionNote";
+    note.textContent = "Click T or F.";
+    root.appendChild(note);
+
+    payload.tf.forEach((item, idx) => {
+      const qDiv = document.createElement("div");
+      qDiv.className = "q";
+      qDiv.dataset.locked = "false";
+
+      const head = document.createElement("div");
+      head.className = "qhead";
+
+      const num = document.createElement("div");
+      num.className = "num";
+      num.textContent = `TF${idx+1})`;
+
+      const prompt = document.createElement("div");
+      prompt.className = "prompt";
+      prompt.textContent = item.q;
+
+      head.appendChild(num);
+      head.appendChild(prompt);
+
+      const row = document.createElement("div");
+      row.className = "tfRow";
+
+      ["T","F"].forEach((tf) => {
+        const b = document.createElement("div");
+        b.className = "tfBtn";
+        b.textContent = tf;
+
+        b.addEventListener("click", () => {
+          if (LOCK_AFTER_ONE && qDiv.dataset.locked === "true") return;
+
+          row.querySelectorAll(".tfBtn").forEach(x => x.classList.remove("correct","wrong","locked"));
+
+          if (tf === item.a) b.classList.add("correct");
+          else b.classList.add("wrong");
+
+          if (LOCK_AFTER_ONE) {
+            qDiv.dataset.locked = "true";
+            row.querySelectorAll(".tfBtn").forEach(x => x.classList.add("locked"));
+          }
+        });
+
+        row.appendChild(b);
+      });
+
+      qDiv.appendChild(head);
+      qDiv.appendChild(row);
+      root.appendChild(qDiv);
+    });
+  }
+
+  // Fill
+  if (payload.fill.length) {
+    const div = document.createElement("div");
+    div.className = "divider";
+    root.appendChild(div);
+
+    const hdr = document.createElement("h2");
+    hdr.textContent = "Fill in the Blank";
+    root.appendChild(hdr);
+
+    const note = document.createElement("div");
+    note.className = "sectionNote";
+    note.textContent = "Type answer → Check. Minor punctuation/case doesn’t matter.";
+    root.appendChild(note);
+
+    payload.fill.forEach((item, idx) => {
+      const qDiv = document.createElement("div");
+      qDiv.className = "q";
+
+      const head = document.createElement("div");
+      head.className = "qhead";
+
+      const num = document.createElement("div");
+      num.className = "num";
+      num.textContent = `FILL${idx+1})`;
+
+      const prompt = document.createElement("div");
+      prompt.className = "prompt";
+      prompt.textContent = item.q;
+
+      head.appendChild(num);
+      head.appendChild(prompt);
+
+      const row = document.createElement("div");
+      row.className = "fillRow";
+
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.placeholder = "Type answer here…";
+
+      const check = document.createElement("button");
+      check.className = "mini";
+      check.textContent = "Check";
+
+      const clear = document.createElement("button");
+      clear.className = "mini";
+      clear.textContent = "Clear";
+
+      const isCorrect = (val) => {
+        const v = norm(val);
+        return item.answers.some(ans => norm(ans) === v);
+      };
+
+      check.addEventListener("click", () => {
+        inp.classList.remove("correct","wrong");
+        if (!inp.value.trim()) return;
+        if (isCorrect(inp.value)) inp.classList.add("correct");
+        else inp.classList.add("wrong");
+      });
+
+      clear.addEventListener("click", () => {
+        inp.value = "";
+        inp.classList.remove("correct","wrong");
+      });
+
+      row.appendChild(inp);
+      row.appendChild(check);
+      row.appendChild(clear);
+
+      qDiv.appendChild(head);
+      qDiv.appendChild(row);
+      root.appendChild(qDiv);
+    });
+  }
+
+  // Matching (draw line)
+  if (payload.matchGroups.length) {
+    const div = document.createElement("div");
+    div.className = "divider";
+    root.appendChild(div);
+
+    const hdr = document.createElement("h2");
+    hdr.textContent = "Matching (Draw the Line)";
+    root.appendChild(hdr);
+
+    const note = document.createElement("div");
+    note.className = "sectionNote";
+    note.textContent = "Click left item → click matching right item.";
+    root.appendChild(note);
+
+    payload.matchGroups.forEach((grp) => {
+      renderMatchingGroup(root, grp);
+    });
+  }
+}
+
+function renderMatchingGroup(root, grp) {
+  const wrap = document.createElement("div");
+  wrap.className = "matchWrap";
+  wrap.dataset.locked = "false";
+
+  const h3 = document.createElement("h3");
+  h3.textContent = grp.title;
+  wrap.appendChild(h3);
+
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.classList.add("lines");
+  svg.setAttribute("width","100%");
+  svg.setAttribute("height","100%");
+  wrap.appendChild(svg);
+
+  const grid = document.createElement("div");
+  grid.className = "matchGrid";
+
+  const leftCol = document.createElement("div");
+  leftCol.className = "col";
+  const center = document.createElement("div");
+  center.className = "matchCenter";
+  center.textContent = "⇄";
+  const rightCol = document.createElement("div");
+  rightCol.className = "col";
+
+  grid.appendChild(leftCol);
+  grid.appendChild(center);
+  grid.appendChild(rightCol);
+  wrap.appendChild(grid);
+
+  // shuffle right side each time
+  const left = grp.left.map((t,i)=>({id:"L"+i, text:t, idx:i}));
+  const right = shuffle(grp.right.map((t,i)=>({id:"R"+i, text:t, idx:i})));
+
+  const state = { selectedLeft: null, links: {} };
+
+  left.forEach(item => {
+    const d = document.createElement("div");
+    d.className = "matchItem";
+    d.textContent = item.text;
+    d.dataset.side = "L";
+    d.dataset.id = item.id;
+    d.dataset.idx = item.idx;
+
+    d.addEventListener("click", () => {
+      if (LOCK_AFTER_ONE && wrap.dataset.locked === "true") return;
+      leftCol.querySelectorAll(".matchItem").forEach(x => x.classList.remove("selected"));
+      d.classList.add("selected");
+      state.selectedLeft = item.id;
+    });
+
+    leftCol.appendChild(d);
+  });
+
+  right.forEach(item => {
+    const d = document.createElement("div");
+    d.className = "matchItem";
+    d.textContent = item.text;
+    d.dataset.side = "R";
+    d.dataset.id = item.id;
+    d.dataset.idx = item.idx; // original index in grp.right
+
+    d.addEventListener("click", () => {
+      if (LOCK_AFTER_ONE && wrap.dataset.locked === "true") return;
+      if (!state.selectedLeft) return;
+
+      state.links[state.selectedLeft] = item.id;
+
+      leftCol.querySelectorAll(".matchItem").forEach(x => x.classList.remove("selected"));
+      state.selectedLeft = null;
+
+      redrawLines();
+      grade();
+
+      if (LOCK_AFTER_ONE && Object.keys(state.links).length === left.length) {
+        wrap.dataset.locked = "true";
+        wrap.querySelectorAll(".matchItem").forEach(x => x.classList.add("locked"));
+      }
+    });
+
+    rightCol.appendChild(d);
+  });
+
+  function redrawLines() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const wrapRect = wrap.getBoundingClientRect();
+
+    Object.entries(state.links).forEach(([leftId, rightId]) => {
+      const leftEl = wrap.querySelector(`.matchItem[data-side="L"][data-id="${leftId}"]`);
+      const rightEl = wrap.querySelector(`.matchItem[data-side="R"][data-id="${rightId}"]`);
+      if (!leftEl || !rightEl) return;
+
+      const lRect = leftEl.getBoundingClientRect();
+      const rRect = rightEl.getBoundingClientRect();
+
+      const x1 = (lRect.right - wrapRect.left);
+      const y1 = (lRect.top + lRect.height/2 - wrapRect.top);
+      const x2 = (rRect.left - wrapRect.left);
+      const y2 = (rRect.top + rRect.height/2 - wrapRect.top);
+
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", x1);
+      line.setAttribute("y1", y1);
+      line.setAttribute("x2", x2);
+      line.setAttribute("y2", y2);
+      line.setAttribute("stroke", "#999");
+      line.setAttribute("stroke-width", "3");
+      line.setAttribute("stroke-linecap", "round");
+      svg.appendChild(line);
+    });
+  }
+
+  function grade() {
+    wrap.querySelectorAll(".matchItem").forEach(x => x.classList.remove("correct","wrong"));
+
+    Object.entries(state.links).forEach(([leftId, rightId]) => {
+      const leftEl = wrap.querySelector(`.matchItem[data-side="L"][data-id="${leftId}"]`);
+      const rightEl = wrap.querySelector(`.matchItem[data-side="R"][data-id="${rightId}"]`);
+      if (!leftEl || !rightEl) return;
+
+      const leftIdx = Number(leftEl.dataset.idx);       // original left index in grp.left
+      const rightIdx = Number(rightEl.dataset.idx);     // original right index in grp.right
+      const correctRightIdx = grp.ans[leftIdx];         // maps left index -> right index
+
+      if (rightIdx === correctRightIdx) {
+        leftEl.classList.add("correct");
+        rightEl.classList.add("correct");
+      } else {
+        leftEl.classList.add("wrong");
+        rightEl.classList.add("wrong");
+      }
+    });
+  }
+
+  // reflow handlers
+  const onReflow = () => redrawLines();
+  window.addEventListener("resize", onReflow);
+  window.addEventListener("scroll", onReflow, true);
+
+  // reset hook
+  wrap._reset = () => {
+    state.selectedLeft = null;
+    state.links = {};
+    wrap.dataset.locked = "false";
+    wrap.querySelectorAll(".matchItem").forEach(x => x.classList.remove("selected","correct","wrong","locked"));
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+  };
+
+  root.appendChild(wrap);
+}
+
+/* -----------------------------
+   RESET / CONTROLS
+----------------------------- */
+function resetAnswersOnly() {
+  // MC + TF + Fill
+  document.querySelectorAll(".choice").forEach(el => el.classList.remove("correct","wrong","locked"));
+  document.querySelectorAll(".tfBtn").forEach(el => el.classList.remove("correct","wrong","locked"));
+  document.querySelectorAll("input[type='text']").forEach(inp => { inp.classList.remove("correct","wrong"); inp.value = ""; });
+
+  // Matching
+  document.querySelectorAll(".matchWrap").forEach(w => { if (typeof w._reset === "function") w._reset(); });
+
+  // unlock q blocks
+  document.querySelectorAll(".q").forEach(q => q.dataset.locked = "false");
+}
+
+document.getElementById("randomBtn").addEventListener("click", () => {
+  buildQuiz(currentLecture, "random");
+  scrollTopFast();
+});
+document.getElementById("fullBtn").addEventListener("click", () => {
+  buildQuiz(currentLecture, "full");
+  scrollTopFast();
+});
+document.getElementById("newBtn").addEventListener("click", () => {
+  // rebuild with same mode, new shuffles/samples
+  buildQuiz(currentLecture, currentMode);
+  scrollTopFast();
+});
+document.getElementById("resetBtn").addEventListener("click", resetAnswersOnly);
+
+document.getElementById("lockBtn").addEventListener("click", (e) => {
+  LOCK_AFTER_ONE = !LOCK_AFTER_ONE;
+  e.target.textContent = `Lock After 1 Click: ${LOCK_AFTER_ONE ? "ON" : "OFF"}`;
+  if (!LOCK_AFTER_ONE) {
+    document.querySelectorAll(".choice.locked, .tfBtn.locked, .matchItem.locked").forEach(el => el.classList.remove("locked"));
+    document.querySelectorAll(".q, .matchWrap").forEach(q => q.dataset.locked = "false");
+  }
+});
+
+/* -----------------------------
+   INIT
+----------------------------- */
+renderTabs();
+buildQuiz(currentLecture, currentMode);
+</script>
+</body>
+</html>
+```
+    
+  </body>
+  
+</html>
